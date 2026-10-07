@@ -11,7 +11,7 @@ export type DatasetInfo = {
   isRest?: boolean
   schema: { key: string }[]
   primaryKey?: string[]
-  rest?: { history?: boolean }
+  rest?: { history?: boolean, historyTTL?: { active?: boolean, delay?: { value?: number, unit?: string } } }
   dataUpdatedAt?: string
   finalizedAt?: string
 }

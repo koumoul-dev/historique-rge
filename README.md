@@ -38,6 +38,12 @@ data-fair (RGE companies, foreign companies).
 - **Cursor**: the source `dataUpdatedAt` observed at the start of a successful run, stored in
   the processing config (`state`). The next incremental run reads from that date minus 15
   minutes.
+- **Safety of an incremental run**: data-fair purges the revisions with a TTL on their date
+  (`rest.historyTTL`), so they hold every change younger than that TTL. An incremental run
+  starts only when its window is younger than the TTL minus one day (clock margin), otherwise
+  it is full. Some deletions leave no revision at all (`DELETE /lines`, line history switched
+  off and on): after the incremental read, the run checks that it would leave exactly one
+  current history line per source line, and falls back to a full run otherwise.
 
 A source dataset must expose the 19 columns of the ADEME format. `telephone`, `email` and
 `site_internet` are optional: data-fair drops a column from a file dataset when a new upload

@@ -6,15 +6,14 @@ import { fakeAxios, noopLog } from './utils.ts'
 const rev = (i: number, updatedAt: string, siret: string, deleted = false) => ({ _id: `id-${siret}`, _i: i, _updatedAt: updatedAt, siret, code_qualification: 'c', _deleted: deleted, _action: deleted ? 'delete' : 'createOrUpdate' })
 
 describe('revisions', () => {
-  it('collects deleted keys newer than since and reports the window as covered', async () => {
+  it('collects deleted keys newer than since across pages', async () => {
     const axios = fakeAxios({
       'GET /api/v1/datasets/s/revisions': (q) => q.get('before')
         ? { total: 4, results: [rev(1, '2026-09-21T08:00:00.000Z', 'old')] }
         : { total: 4, results: [rev(4, '2026-09-21T11:00:00.000Z', 'a', true), rev(3, '2026-09-21T10:30:00.000Z', 'b', true), rev(2, '2026-09-21T10:00:00.000Z', 'b')], next: 'http://df/api/v1/datasets/s/revisions?size=3&before=2' }
     })
     const res = await readDeletedSince(axios, 's', '2026-09-21T09:00:00.000Z', noopLog, () => false)
-    assert.deepEqual([...res.deletedKeys], ['a|c', 'b|c'])
-    assert.equal(res.covered, true)
+    assert.deepEqual([...res], ['a|c', 'b|c'])
   })
 
   it('ignores a deletion followed by a re-creation of the same line', async () => {
@@ -22,16 +21,17 @@ describe('revisions', () => {
       'GET /api/v1/datasets/s/revisions': () => ({ total: 3, results: [rev(3, '2026-09-21T11:00:00.000Z', 'a'), rev(2, '2026-09-21T10:00:00.000Z', 'a', true), rev(1, '2026-09-21T08:00:00.000Z', 'x')] })
     })
     const res = await readDeletedSince(axios, 's', '2026-09-21T09:00:00.000Z', noopLog, () => false)
-    assert.equal(res.deletedKeys.size, 0)
-    assert.equal(res.covered, true)
+    assert.equal(res.size, 0)
   })
 
-  it('reports an uncovered window when the revisions end before reaching since', async () => {
+  it('stops the walk at the first revision older than since', async () => {
+    const calls: string[] = []
     const axios = fakeAxios({
-      'GET /api/v1/datasets/s/revisions': () => ({ total: 1, results: [rev(1, '2026-09-21T11:00:00.000Z', 'a', true)] })
-    })
+      'GET /api/v1/datasets/s/revisions': () => ({ total: 9, results: [rev(3, '2026-09-21T11:00:00.000Z', 'a', true), rev(2, '2026-09-21T08:00:00.000Z', 'b', true)], next: 'http://df/api/v1/datasets/s/revisions?size=2&before=2' })
+    }, calls)
     const res = await readDeletedSince(axios, 's', '2026-09-21T09:00:00.000Z', noopLog, () => false)
-    assert.equal(res.covered, false)
+    assert.deepEqual([...res], ['a|c'])
+    assert.equal(calls.length, 1)
   })
 
   it('rejects a deleted revision without the primary key fields', async () => {
@@ -41,9 +41,9 @@ describe('revisions', () => {
     await assert.rejects(readDeletedSince(axios, 's', '2026-09-21T09:00:00.000Z', noopLog, () => false), /deleted revision without siret\/code_qualification in s/)
   })
 
-  it('treats an empty revisions collection as uncovered', async () => {
+  it('returns no deletion for an empty revisions collection', async () => {
     const axios = fakeAxios({ 'GET /api/v1/datasets/s/revisions': () => ({ total: 0, results: [] }) })
     const res = await readDeletedSince(axios, 's', '2026-09-21T09:00:00.000Z', noopLog, () => false)
-    assert.equal(res.covered, false)
+    assert.equal(res.size, 0)
   })
 })

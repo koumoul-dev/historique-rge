@@ -6,7 +6,7 @@ import { today as parisToday } from './dates.ts'
 import { diff } from './diff.ts'
 import { bulkLines } from './data-fair.ts'
 import { checkHistoryDataset, countCurrentLines, readHistoryState } from './history.ts'
-import { chooseStrategy, getSourceInfo, readSourceFull, readSourceIncremental, sinceFrom, type Mode, type SourceInfo, type Strategy } from './sources.ts'
+import { chooseStrategy, countSourceLines, getSourceInfo, readSourceFull, readSourceIncremental, revisionsCover, sinceFrom, type Mode, type SourceInfo, type Strategy } from './sources.ts'
 
 let shouldBeStopped = false
 export const isStopped = () => shouldBeStopped
@@ -46,13 +46,13 @@ export const run: RunFunction<ProcessingConfig> = async (context) => {
     touchedKeys = new Set()
     for (const { info } of plans) {
       const since = sinceFrom(state[info.id]!.cursor!)
-      const res = await readSourceIncremental(axios, info, since, log, isStopped)
-      if (isStopped()) return
-      if (!res.covered) {
+      if (!revisionsCover(info, since)) {
         await log.warning(`the revisions of ${info.title} do not cover the period since ${since}, switching to a full run`)
         strategy = 'full'
         break
       }
+      const res = await readSourceIncremental(axios, info, since, log, isStopped)
+      if (isStopped()) return
       for (const line of res.modified) {
         const key = lineKey(line)
         if (current.has(key)) throw new Error(`duplicate key ${key} in the source datasets`)
@@ -64,33 +64,53 @@ export const run: RunFunction<ProcessingConfig> = async (context) => {
     }
   }
 
-  if (strategy === 'full') {
-    current = new Map()
-    touchedKeys = undefined
+  const readFull = async () => {
+    const lines: CurrentState = new Map()
     for (const { info } of plans) {
       for (const line of await readSourceFull(axios, info, log, isStopped)) {
         const key = lineKey(line)
-        if (current.has(key)) throw new Error(`duplicate key ${key} in the source datasets`)
-        current.set(key, line)
+        if (lines.has(key)) throw new Error(`duplicate key ${key} in the source datasets`)
+        lines.set(key, line)
       }
-      if (isStopped()) return
+      if (isStopped()) break
     }
-    await log.info(`${current.size} line(s) in the source datasets`)
+    await log.info(`${lines.size} line(s) in the source datasets`)
+    return lines
   }
 
-  let previous: PreviousState
+  if (strategy === 'full') {
+    touchedKeys = undefined
+    current = await readFull()
+    if (isStopped()) return
+  }
+
+  let previous: PreviousState | undefined
   if (touchedKeys) {
     const total = await countCurrentLines(axios, history.id, organisme)
     const sirets = [...new Set([...touchedKeys].map(key => key.split('|')[0]))]
     const readAll = touchedKeys.size > total * fullHistoryReadRatio
     previous = await readHistoryState(axios, history.id, organisme, today, log, isStopped, readAll ? undefined : sirets)
-  } else {
-    previous = await readHistoryState(axios, history.id, organisme, today, log, isStopped)
+    if (isStopped()) return
+    // after a run, every source line has exactly one current history line: a deletion the revisions did not record
+    // (all lines deleted at once, line history switched off and on...) shows as a difference of counts
+    let expected = total
+    for (const key of touchedKeys) expected += (current.has(key) ? 1 : 0) - (previous.get(key)?.current ? 1 : 0)
+    let sourcesTotal = 0
+    for (const { info } of plans) sourcesTotal += await countSourceLines(axios, info)
+    if (expected !== sourcesTotal) {
+      await log.warning(`the incremental read would leave ${expected} current line(s) in the history for ${sourcesTotal} line(s) in the source datasets, switching to a full run`)
+      touchedKeys = undefined
+      current = await readFull()
+      if (isStopped()) return
+    }
   }
-  if (isStopped()) return
+  if (!touchedKeys) {
+    previous = await readHistoryState(axios, history.id, organisme, today, log, isStopped)
+    if (isStopped()) return
+  }
 
   await log.step('Computing the changes')
-  const { ops, stats } = diff(previous, current, organisme, today, touchedKeys)
+  const { ops, stats } = diff(previous!, current, organisme, today, touchedKeys)
   await log.info(`changes: created=${stats.created}, closed=${stats.closed}, updated=${stats.updated}, reopened=${stats.reopened}, deleted=${stats.deleted}, unchanged=${stats.unchanged}`)
   if (isStopped()) return
 

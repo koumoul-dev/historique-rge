@@ -1,13 +1,13 @@
 import { strict as assert } from 'node:assert'
 import { describe, it } from 'node:test'
-import { getSourceInfo, chooseStrategy, sinceFrom, readSourceFull, readSourceIncremental } from '../lib/sources.ts'
+import { getSourceInfo, chooseStrategy, sinceFrom, readSourceFull, readSourceIncremental, revisionsRetentionMs, revisionsCover, countSourceLines } from '../lib/sources.ts'
 import { sourceKeys } from '../lib/types.ts'
 import { fakeAxios, noopLog, recordingLog } from './utils.ts'
 
 const schema = sourceKeys.map(key => ({ key }))
 const dataset = (over: Record<string, unknown> = {}) => ({ id: 's', title: 'Source', isRest: true, schema, rest: { history: true }, primaryKey: ['siret', 'code_qualification'], dataUpdatedAt: '2026-09-21T10:00:00.000Z', finalizedAt: '2026-09-21T10:00:00.000Z', ...over })
 const info = (over: Partial<ReturnType<typeof baseInfo>> = {}) => ({ ...baseInfo(), ...over })
-const baseInfo = () => ({ id: 's', title: 'Source', isRest: true, restHistory: true, hasHistory: true, dataUpdatedAt: '2026-09-21T10:00:00.000Z', keys: [...sourceKeys] })
+const baseInfo = () => ({ id: 's', title: 'Source', isRest: true, restHistory: true, hasHistory: true, retentionMs: Infinity, dataUpdatedAt: '2026-09-21T10:00:00.000Z', keys: [...sourceKeys] })
 
 describe('sources', () => {
   it('reads the source info and checks its columns', async () => {
@@ -82,6 +82,33 @@ describe('sources', () => {
     const res = await readSourceIncremental(axios, info(), '2026-09-21T09:45:00.000Z', noopLog, () => false)
     assert.equal(res.modified.length, 1)
     assert.deepEqual([...res.deletedKeys], ['2|c'])
-    assert.equal(res.covered, true)
+  })
+
+  it('reads the retention of the revisions from the history TTL', () => {
+    const day = 86400_000
+    assert.equal(revisionsRetentionMs({ history: true }), Infinity)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: false, delay: { value: 15, unit: 'days' } } }), Infinity)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: true, delay: { value: 15, unit: 'days' } } }), 15 * day)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: true, delay: { value: 15 } } }), 15 * day)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: true, delay: { value: 12, unit: 'hours' } } }), day / 2)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: true, delay: { value: 2, unit: 'weeks' } } }), 14 * day)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: true, delay: { value: 1, unit: 'months' } } }), 30 * day)
+    assert.equal(revisionsRetentionMs({ history: true, historyTTL: { active: true, delay: { value: 1, unit: 'years' } } }), 0)
+  })
+
+  it('trusts the revisions for a period younger than their retention minus one day, whatever their content', () => {
+    const now = Date.parse('2026-10-07T12:00:00.000Z')
+    const ttl15 = info({ retentionMs: 15 * 86400_000 })
+    assert.equal(revisionsCover(ttl15, '2026-09-23T12:00:01.000Z', now), true)
+    assert.equal(revisionsCover(ttl15, '2026-09-23T11:59:59.000Z', now), false)
+    assert.equal(revisionsCover(ttl15, '2026-09-01T00:00:00.000Z', now), false)
+    assert.equal(revisionsCover(info(), '2020-01-01T00:00:00.000Z', now), true, 'no TTL, nothing is purged')
+    assert.equal(revisionsCover(info({ retentionMs: 86400_000 / 2 }), '2026-10-07T11:59:00.000Z', now), false, 'a retention below the margin never covers')
+    assert.equal(revisionsCover(info({ retentionMs: 0 }), '2026-10-07T11:59:00.000Z', now), false)
+  })
+
+  it('counts the lines of a source', async () => {
+    const axios = fakeAxios({ 'GET /api/v1/datasets/s/lines': (q) => { assert.equal(q.get('size'), '0'); return { total: 42, results: [] } } })
+    assert.equal(await countSourceLines(axios, info()), 42)
   })
 })
