@@ -11,7 +11,7 @@ import { readDeletedSince } from './revisions.ts'
  */
 export type SourceInfo = { id: string, title: string, isRest: boolean, restHistory: boolean, hasHistory: boolean, retentionMs: number, dataUpdatedAt?: string, keys: SourceKey[] }
 export type Strategy = 'full' | 'incremental'
-export type Mode = 'auto' | 'full' | 'incremental'
+export type Mode = 'auto' | 'full'
 
 export const overlapMs = 15 * 60 * 1000
 export const sinceFrom = (cursor: string): string => new Date(new Date(cursor).getTime() - overlapMs).toISOString()
@@ -63,11 +63,6 @@ export const getSourceInfo = async (axios: AxiosInstance, ref: { id: string, tit
 
 export const chooseStrategy = (mode: Mode, info: SourceInfo, cursor?: string): Strategy => {
   if (mode === 'full') return 'full'
-  if (mode === 'incremental') {
-    if (!info.isRest) throw new Error(`incremental mode is impossible: ${info.title} is not an editable dataset`)
-    if (!info.restHistory) throw new Error(`incremental mode is impossible: ${info.title} has no line history`)
-    if (!info.hasHistory) throw new Error(`incremental mode is impossible: ${info.title} has no primary key on siret and code_qualification`)
-  }
   if (!info.isRest || !info.hasHistory || !cursor) return 'full'
   return 'incremental'
 }

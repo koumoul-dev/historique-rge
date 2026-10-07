@@ -95,14 +95,13 @@
           "type": "string",
           "title": "Update mode",
           "x-i18n-title": { "fr": "Mode de mise à jour" },
-          "description": "Auto: incremental when the source is an editable dataset with line history and the previous run is recent, full otherwise.",
-          "x-i18n-description": { "fr": "Auto : incrémental quand la source est un jeu éditable avec historisation des lignes et que le run précédent est récent, complet sinon." },
+          "description": "Auto: incremental when every source is an editable dataset with line history and the previous run is younger than the retention of its revisions, full otherwise. Full: always reads every line.",
+          "x-i18n-description": { "fr": "Automatique : incrémental quand toutes les sources sont des jeux éditables avec historisation des lignes et que le run précédent est plus récent que la durée de conservation de leurs révisions, complet sinon. Complet : relit toujours toutes les lignes." },
           "default": "auto",
           "layout": { "comp": "select" },
           "oneOf": [
             { "const": "auto", "title": "Auto", "x-i18n-title": { "fr": "Automatique" } },
-            { "const": "full", "title": "Full", "x-i18n-title": { "fr": "Complet" } },
-            { "const": "incremental", "title": "Incremental", "x-i18n-title": { "fr": "Incrémental" } }
+            { "const": "full", "title": "Full", "x-i18n-title": { "fr": "Complet" } }
           ]
         },
         "state": {

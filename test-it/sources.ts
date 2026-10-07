@@ -52,11 +52,6 @@ describe('sources', () => {
     assert.equal(chooseStrategy('auto', info()), 'full')
     assert.equal(chooseStrategy('auto', info(), '2026-09-21T09:00:00.000Z'), 'incremental')
     assert.equal(chooseStrategy('full', info(), '2026-09-21T09:00:00.000Z'), 'full')
-    assert.equal(chooseStrategy('incremental', info(), '2026-09-21T09:00:00.000Z'), 'incremental')
-    assert.equal(chooseStrategy('incremental', info()), 'full')
-    assert.throws(() => chooseStrategy('incremental', info({ isRest: false, restHistory: false, hasHistory: false }), '2026-09-21T09:00:00.000Z'), /not an editable dataset/)
-    assert.throws(() => chooseStrategy('incremental', info({ restHistory: false, hasHistory: false }), '2026-09-21T09:00:00.000Z'), /line history/)
-    assert.throws(() => chooseStrategy('incremental', info({ hasHistory: false }), '2026-09-21T09:00:00.000Z'), /has no primary key on siret and code_qualification/)
     assert.equal(chooseStrategy('auto', info({ hasHistory: false }), '2026-09-21T09:00:00.000Z'), 'full')
   })
 
