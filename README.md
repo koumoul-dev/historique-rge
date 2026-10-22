@@ -62,8 +62,12 @@ Cut-over from the daily `ademe-rge` flow, in this order:
    history dataset, then switch the slug to the new one. Every backfilled line must carry
    `traitement_termine` (`false` for a current line, `true` for a closed one): a line without
    it is invisible to the `traitement_termine_eq=false` query and would stay open forever.
-2. Remove the organism's folder from the `folders` config of the `ademe-rge` processing
-   **before** the first run, otherwise both flows write the same organism.
+2. Add the organism's datasets to the `datasetsOrganismes` config of the `ademe-rge` processing
+   and wait for one of its runs: during the transition `ademe-rge` keeps feeding the old history
+   and copies the organism's FTP state into these datasets (diff on an editable dataset, full
+   file on a file dataset), which trigger this processing. Only after the cut-over, when the
+   organism fills its datasets itself, remove that entry and the organism's folder, otherwise
+   `ademe-rge` overwrites them on its next run.
 3. Create a processing with this plugin: history dataset, the organism's datasets, the
    organism, mode `full`. Run it once, then switch the mode to `auto`.
 4. On each source dataset, subscribe the processing trigger URL (processing page → webhook)
