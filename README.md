@@ -44,6 +44,11 @@ data-fair (RGE companies, foreign companies).
   it is full. Some deletions leave no revision at all (`DELETE /lines`, line history switched
   off and on): after the incremental read, the run checks that it would leave exactly one
   current history line per source line, and falls back to a full run otherwise.
+- **Safety against a broken source**: a source dataset in error may serve partial lines, and
+  empty sources would close every current line of the organism, which no later run can undo.
+  The run fails before reading a source in error, and before writing when all the sources are
+  empty while the history has current lines for the organism. One empty source next to a filled
+  one (foreign companies) is normal and accepted.
 
 A source dataset must expose the 19 columns of the ADEME format. `telephone`, `email` and
 `site_internet` are optional: data-fair drops a column from a file dataset when a new upload

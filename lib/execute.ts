@@ -109,6 +109,11 @@ export const run: RunFunction<ProcessingConfig> = async (context) => {
     if (isStopped()) return
   }
 
+  // an empty or misconfigured source would close every current line of the organism
+  if (!touchedKeys && current.size === 0 && [...previous!.values()].some(entry => entry.current)) {
+    throw new Error(`no line in the source datasets while the history has current lines for ${organisme}: refusing to close them all`)
+  }
+
   await log.step('Computing the changes')
   const { ops, stats } = diff(previous!, current, organisme, today, touchedKeys)
   await log.info(`changes: created=${stats.created}, closed=${stats.closed}, updated=${stats.updated}, reopened=${stats.reopened}, deleted=${stats.deleted}, unchanged=${stats.unchanged}`)

@@ -40,6 +40,8 @@ export const revisionsCover = (info: SourceInfo, since: string, now = Date.now()
 export const getSourceInfo = async (axios: AxiosInstance, ref: { id: string, title?: string }, log: LogFunctions): Promise<SourceInfo> => {
   await log.step(`Checking source dataset "${ref.title ?? ref.id}"`)
   const dataset = await getDataset(axios, ref.id)
+  // a failed upload or indexing leaves partial lines: reading them would close the missing ones
+  if (dataset.status === 'error') throw new Error(`the source dataset ${dataset.title} (${dataset.id}) is in error`)
   const schemaKeys = new Set(dataset.schema.map(p => p.key))
   const missing = sourceKeys.filter(key => !schemaKeys.has(key))
   for (const key of missing) {

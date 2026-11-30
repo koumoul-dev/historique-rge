@@ -9,6 +9,7 @@ export type DatasetInfo = {
   title: string
   slug?: string
   isRest?: boolean
+  status?: string
   schema: { key: string }[]
   primaryKey?: string[]
   rest?: { history?: boolean, historyTTL?: { active?: boolean, delay?: { value?: number, unit?: string } } }

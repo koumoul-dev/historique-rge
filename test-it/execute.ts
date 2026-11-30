@@ -111,11 +111,31 @@ describe('execute', () => {
 
   it('falls back to full when lines vanished without a deletion revision', async () => {
     // e.g. DELETE /lines (all lines at once) or the line history switched off and on: no revision records the deletions
-    const { context, posted, messages } = setup({ sourceLines: [], revisions: [], history: [histLine('1'), histLine('2')] })
+    const { context, posted, messages } = setup({ sourceLines: [srcLine('3')], revisions: [], history: [histLine('1'), histLine('2'), histLine('3')] })
     await run(context({ state: { s: { cursor: '2026-09-21T09:00:00.000Z' } } }))
-    assert.ok(messages.some(m => m.level === 'warning' && m.msg.includes('2 current line(s) in the history for 0 line(s)')))
+    assert.ok(messages.some(m => m.level === 'warning' && m.msg.includes('3 current line(s) in the history for 1 line(s)')))
     const actions = (posted[0] as { _action: string, siret?: string }[]).map(op => `${op._action}:${op.siret}`).sort()
     assert.deepEqual(actions, ['patch:1', 'patch:2'])
+  })
+
+  it('fails before writing when the sources are empty and the history has current lines', async () => {
+    const { context, posted, patches } = setup({ sourceLines: [], secondSourceLines: [], history: [histLine('1'), histLine('2')] })
+    await assert.rejects(run(context({ sourceDatasets: [{ id: 's', title: 'Source' }, { id: 's2', title: 'Source 2' }] })), /no line in the source datasets/)
+    assert.equal(posted.length, 0)
+    assert.equal(patches.length, 0)
+  })
+
+  it('accepts an empty source when another source of the organism has lines', async () => {
+    const { context, posted } = setup({ sourceLines: [srcLine('1')], secondSourceLines: [], history: [histLine('1')] })
+    await run(context({ sourceDatasets: [{ id: 's', title: 'Source' }, { id: 's2', title: 'Source 2' }] }))
+    assert.equal(posted.length, 0)
+  })
+
+  it('fails before reading when a source dataset is in error', async () => {
+    const { context, posted, patches } = setup({ source: { status: 'error' }, sourceLines: [srcLine('1')], history: [histLine('1'), histLine('2')] })
+    await assert.rejects(run(context()), /is in error/)
+    assert.equal(posted.length, 0)
+    assert.equal(patches.length, 0)
   })
 
   it('writes nothing and still stores the cursor when nothing changed', async () => {
@@ -174,7 +194,7 @@ describe('execute', () => {
   })
 
   it('processes today lines consistently: a line opened today and gone is deleted', async () => {
-    const { context, posted } = setup({ sourceLines: [], history: [histLine('1', { date_debut: J })] })
+    const { context, posted } = setup({ sourceLines: [srcLine('2')], history: [histLine('1', { date_debut: J }), histLine('2')] })
     await run(context())
     assert.deepEqual(posted[0], [{ _action: 'delete', siret: '1', code_qualification: 'c', date_debut: J }])
   })
