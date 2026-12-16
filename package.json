@@ -1,6 +1,6 @@
 {
   "name": "@koumoul/historique-rge",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "data-fair processing: keeps the RGE companies history dataset in sync with the datasets of one qualification organism",
   "main": "index.ts",
   "type": "module",
