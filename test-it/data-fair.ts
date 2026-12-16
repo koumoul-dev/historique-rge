@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { describe, it } from 'node:test'
-import { readAllLines, waitForIndexed, bulkLines } from '../lib/data-fair.ts'
+import { readAllLines, waitForIndexed, bulkLines, pageLines } from '../lib/data-fair.ts'
 import { fakeAxios, noopLog, recordingLog } from './utils.ts'
 
 describe('data-fair helpers', () => {
@@ -14,6 +14,22 @@ describe('data-fair helpers', () => {
     const lines = await readAllLines<{ i: number }>(axios, 'api/v1/datasets/d/lines', { size: 2 }, noopLog, 'read', () => false)
     assert.deepEqual(lines.map(l => l.i), [1, 2, 3])
     assert.equal(calls.length, 2)
+  })
+
+  it('asks for compact-json pages and names their rows', async () => {
+    const calls: string[] = []
+    const axios = fakeAxios({
+      'GET /api/v1/datasets/d/lines': (q) => q.get('after')
+        ? { columns: ['i', 's'], rows: [[3, null]] }
+        : { total: 3, columns: ['i', 's'], rows: [[1, 'a'], [2, 'b']], next: 'http://df/api/v1/datasets/d/lines?size=2&format=compact-json&after=2' }
+    }, calls)
+    const lines = await readAllLines(axios, 'api/v1/datasets/d/lines', { size: 2 }, noopLog, 'read', () => false)
+    assert.deepEqual(lines, [{ i: 1, s: 'a' }, { i: 2, s: 'b' }, { i: 3 }])
+    assert.match(calls[0], /format=compact-json/)
+  })
+
+  it('fails on a page that is not valid JSON', () => {
+    assert.throws(() => pageLines('{"total":3,"columns":' as any), /not valid JSON/)
   })
 
   it('stops reading pages when the stop flag is raised', async () => {

@@ -2,7 +2,7 @@ import type { AxiosInstance } from 'axios'
 import type { LogFunctions } from '@data-fair/lib-common-types/processings.js'
 import type { BulkOp } from './types.ts'
 
-export type Page<T> = { total: number, results: T[], next?: string }
+export type Page<T> = { total: number, results: T[], next?: string, columns?: string[], rows?: unknown[][] }
 
 export type DatasetInfo = {
   id: string
@@ -30,11 +30,28 @@ export async function * iteratePages<T> (axios: AxiosInstance, url: string, para
   }
 }
 
+/**
+ * Lines of a /lines page: compact-json names the columns once instead of on every line (contract:
+ * https://github.com/data-fair/data-fair/blob/master/docs/architecture/compact-json.md), a data-fair
+ * without it answers the plain JSON envelope. A null cell is dropped, like an absent key of that envelope.
+ */
+export const pageLines = <T>(page: Page<T>): T[] => {
+  // axios keeps a body that is not valid JSON as text, a cut page must not pass for an empty one
+  if (typeof page !== 'object' || page === null) throw new Error('A page of the dataset lines is not valid JSON, it was probably cut by a server error')
+  if (!page.rows) return page.results
+  const columns = page.columns!
+  return page.rows.map(values => {
+    const line: Record<string, unknown> = {}
+    for (let i = 0; i < columns.length; i++) if (values[i] !== null) line[columns[i]] = values[i]
+    return line as T
+  })
+}
+
 export const readAllLines = async <T>(axios: AxiosInstance, url: string, params: Record<string, string | number>, log: LogFunctions, taskName: string, isStopped: () => boolean): Promise<T[]> => {
   const lines: T[] = []
   await log.task(taskName)
-  for await (const page of iteratePages<T>(axios, url, params)) {
-    lines.push(...page.results)
+  for await (const page of iteratePages<T>(axios, url, { ...params, format: 'compact-json' })) {
+    lines.push(...pageLines(page))
     await log.progress(taskName, lines.length, page.total)
     if (isStopped()) break
   }
